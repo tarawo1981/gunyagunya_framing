@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ぐにゃぐにゃフレーミング v3</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #000000;
+      color: #ffffff;
+      font-family: 'DotGothic16', monospace, sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      touch-action: manipulation;
+    }
+
+    /* Undertale風 白枠ウィンドウ */
+    .ut-box {
+      border: 4px solid #ffffff;
+      background-color: #000000;
+      position: relative;
+    }
+
+    /* 相手のセリフ吹き出し */
+    .enemy-bubble {
+      background-color: #ffffff;
+      color: #000000;
+      border-radius: 12px;
+      position: relative;
+      padding: 14px 18px;
+      font-weight: bold;
+      box-shadow: 0 4px 0 rgba(255, 255, 255, 0.25);
+      transition: all 0.5s ease;
+    }
+
+    .enemy-bubble::before {
+      content: "";
+      position: absolute;
+      left: -14px;
+      top: 50%;
+      transform: translateY(-50%);
+      border-width: 10px 14px 10px 0;
+      border-style: solid;
+      border-color: transparent #ffffff transparent transparent;
+    }
+
+    @media (max-width: 640px) {
+      .enemy-bubble::before {
+        left: 50%;
+        top: -14px;
+        transform: translateX(-50%);
+        border-width: 0 10px 14px 10px;
+        border-color: transparent transparent #ffffff transparent;
+      }
+    }
+
+    /* ぐにゃぐにゃ変化後の吹き出し */
+    .enemy-bubble.squishy {
+      border-radius: 42% 58% 54% 46% / 56% 44% 58% 42%;
+      background-color: #cffafe;
+      color: #164e63;
+      animation: wobble 2.4s infinite ease-in-out;
+    }
+    .enemy-bubble.squishy::before {
+      border-color: transparent #cffafe transparent transparent;
+    }
+    @media (max-width: 640px) {
+      .enemy-bubble.squishy::before {
+        border-color: transparent transparent #cffafe transparent;
+      }
+    }
+
+    /* 友好状態（クリア後）の吹き出し */
+    .enemy-bubble.friendly {
+      border-radius: 16px;
+      background-color: #fef08a;
+      color: #422006;
+    }
+    .enemy-bubble.friendly::before {
+      border-color: transparent #fef08a transparent transparent;
+    }
+    @media (max-width: 640px) {
+      .enemy-bubble.friendly::before {
+        border-color: transparent transparent #fef08a transparent;
+      }
+    }
+
+    /* 心の声（もくもく雲風枠） */
+    .thought-frame {
+      border: 3px dashed #7dd3fc;
+      border-radius: 24px;
+      background-color: rgba(14, 116, 144, 0.16);
+    }
+
+    /* 返答（くっきり吹き出し風枠） */
+    .speech-frame {
+      border: 3px solid #fde047;
+      border-radius: 12px;
+      background-color: rgba(234, 179, 8, 0.12);
+    }
+
+    /* アニメーション */
+    @keyframes shake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-8px, 4px); }
+      40% { transform: translate(8px, -4px); }
+      60% { transform: translate(-6px, -3px); }
+      80% { transform: translate(6px, 3px); }
+    }
+    .animate-shake {
+      animation: shake 0.35s ease-in-out;
+    }
+
+    @keyframes wobble {
+      0%, 100% { transform: scale(1, 1) rotate(0deg); }
+      33% { transform: scale(1.05, 0.94) rotate(-1.8deg); }
+      66% { transform: scale(0.95, 1.05) rotate(1.8deg); }
+    }
+    .animate-squishy-char {
+      animation: wobble 2s infinite ease-in-out;
+    }
+
+    @keyframes float-idle {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-idle {
+      animation: float-idle 2.2s infinite ease-in-out;
+    }
+
+    /* Undertale風ボタン */
+    .ut-btn {
+      border: 3px solid #ff9900;
+      color: #ff9900;
+      background-color: #000000;
+      transition: all 0.12s;
+      cursor: pointer;
+    }
+    .ut-btn:hover, .ut-btn.active {
+      border-color: #ffff00;
+      color: #ffff00;
+      background-color: rgba(255, 255, 0, 0.14);
+    }
+
+    .ut-btn-primary {
+      border: 4px solid #ffff00;
+      color: #ffff00;
+      background-color: #000000;
+      cursor: pointer;
+    }
+    .ut-btn-primary:hover, .ut-btn-primary:active {
+      background-color: #ffff00;
+      color: #000000;
+    }
+
+    /* カーソル点滅 */
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    .cursor-blink {
+      animation: blink 0.9s infinite;
+    }
+
+    /* iPad用 透明キーボード呼び出し入力欄 */
+    .ipad-ghost-input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0.01;
+      z-index: 10;
+      font-size: 16px; /* iOS Safariの自動ズーム防止のため16px以上 */
+      background: transparent;
+      color: transparent;
+      caret-color: transparent;
+      border: none;
+      outline: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+
+  <!-- メインコンテナ -->
+  <div id="game-container" class="w-full max-w-3xl flex flex-col gap-2.5 sm:gap-3.5">
+
+    <!-- ヘッダーバー -->
+    <div class="flex justify-between items-center px-1 text-xs sm:text-base">
+      <div class="flex items-center gap-2 text-yellow-300">
+        <span>♥</span>
+        <span class="tracking-wider font-bold">ぐにゃぐにゃフレーミング <span class="text-xs text-cyan-300">v3 (400パターン)</span></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-sound" type="button" class="border-2 border-white px-2.5 py-1 text-xs sm:text-sm hover:bg-white hover:text-black transition">
+          🔊 おと: ON
+        </button>
+        <button id="btn-home" type="button" class="hidden border-2 border-gray-400 text-gray-300 px-2.5 py-1 text-xs sm:text-sm hover:border-white hover:text-white transition">
+          タイトルへ
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== 1. タイトル画面 ==================== -->
+    <div id="screen-title" class="ut-box p-4 sm:p-7 flex flex-col items-center text-center gap-4 sm:gap-5">
+      <div>
+        <p class="text-cyan-300 text-xs sm:text-sm mb-1 tracking-widest">こころの うけとめ ＆ かえしかた トレーニング（PC・iPadたいおう）</p>
+        <h1 class="text-2xl sm:text-4xl font-bold tracking-wider text-white leading-tight">
+          ぐにゃぐにゃフレーミング
+        </h1>
+      </div>
+
+      <!-- タイトル画面のドット絵デモ -->
+      <div class="flex items-center justify-center gap-4 sm:gap-6">
+        <div id="title-monster-preview" class="w-20 h-20 sm:w-24 sm:h-24 animate-idle"></div>
+        <div class="text-left text-xs sm:text-sm text-gray-300 max-w-sm space-y-1.5 border-l-2 border-gray-600 pl-3 sm:pl-4">
+          <p>① きつい ことばを いわれたら…</p>
+          <p class="text-cyan-300">② 「こころのこえ」で ぐにゃぐにゃに へんかん！</p>
+          <p class="text-yellow-300">③ じょうずに やりすごす ことばを かえそう！</p>
+          <p class="text-gray-400 text-xs">※ 全4ステージ × 各100パターン（計400通り）しゅうろく！</p>
+        </div>
+      </div>
+
+      <!-- オプション設定エリア -->
+      <div class="w-full max-w-xl space-y-3.5 text-left border-t-2 border-b-2 border-gray-700 py-3.5">
+        
+        <!-- 入力方式 -->
+        <div>
+          <label class="block text-xs sm:text-sm text-gray-300 mb-1.5">▼ にゅうりょく ほうほう</label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" id="opt-romaji" class="ut-btn active py-2 px-2 text-center text-xs sm:text-base font-bold">
+              ♥ ローマ字入力
+            </button>
+            <button type="button" id="opt-kana" class="ut-btn py-2 px-2 text-center text-xs sm:text-base font-bold">
+              　 かな・直接入力 (iPadむけ)
+            </button>
+          </div>
+        </div>
+
+        <!-- 制限時間 -->
+        <div>
+          <label class="block text-xs sm:text-sm text-gray-300 mb-1.5">▼ せいげん じかん</label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" id="opt-notimer" class="ut-btn active py-2 px-2 text-center text-xs sm:text-base font-bold">
+              ♥ なし（じっくり）
+            </button>
+            <button type="button" id="opt-timer" class="ut-btn py-2 px-2 text-center text-xs sm:text-base font-bold">
+              　 あり（45びょう）
+            </button>
+          </div>
+        </div>
+
+        <!-- ステージ・あそびかた選択 -->
+        <div>
+          <label class="block text-xs sm:text-sm text-gray-300 mb-1.5">▼ ステージを えらぶ（各ステージ 5もん クリアで とっぱ！）</label>
+          <button type="button" id="mode-campaign" class="ut-btn active w-full py-2 px-3 mb-2 text-left text-xs sm:text-base font-bold">
+            ♥ ステージ1から じゅんばんに クリア（全4ステージ）
+          </button>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button type="button" data-stage-select="0" class="stage-select-btn ut-btn py-2 px-3 text-left text-xs sm:text-sm">
+              　 STAGE 1: からかい・強い口調 <span class="text-gray-400">(100種)</span>
+            </button>
+            <button type="button" data-stage-select="1" class="stage-select-btn ut-btn py-2 px-3 text-left text-xs sm:text-sm">
+              　 STAGE 2: 失敗・指摘されたとき <span class="text-gray-400">(100種)</span>
+            </button>
+            <button type="button" data-stage-select="2" class="stage-select-btn ut-btn py-2 px-3 text-left text-xs sm:text-sm">
+              　 STAGE 3: ケンカ・言い合い <span class="text-gray-400">(100種)</span>
+            </button>
+            <button type="button" data-stage-select="3" class="stage-select-btn ut-btn py-2 px-3 text-left text-xs sm:text-sm">
+              　 STAGE 4: 急かされ・理不尽 <span class="text-gray-400">(100種)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- スタートボタン -->
+      <button id="btn-start" type="button" class="ut-btn-primary text-lg sm:text-2xl font-bold px-10 py-3 tracking-widest transition transform active:scale-95">
+        ▶ バトル スタート！
+      </button>
+    </div>
+
+    <!-- ==================== 2. バトル画面 ==================== -->
+    <div id="screen-battle" class="hidden flex-col gap-2.5 sm:gap-3.5">
+
+      <!-- 上部：相手キャラクター＆セリフエリア -->
+      <div class="ut-box p-3.5 sm:p-5 min-h-[175px] sm:min-h-[205px] flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-7">
+        <!-- ドット絵キャラクター表示枠 -->
+        <div class="relative flex flex-col items-center shrink-0">
+          <div id="enemy-sprite" class="w-24 h-24 sm:w-32 sm:h-32 animate-idle"></div>
+          <span id="enemy-name-tag" class="mt-1 text-xs text-gray-300 font-bold">トゲトゲモンスター</span>
+          <span id="enemy-status-tag" class="mt-0.5 text-xs px-2 py-0.5 bg-red-900 text-red-200 border border-red-500">
+            トゲトゲ状態
+          </span>
+        </div>
+
+        <!-- 相手のセリフ吹き出し -->
+        <div class="flex-1 max-w-md w-full flex flex-col items-center sm:items-start">
+          <div id="enemy-bubble" class="enemy-bubble text-base sm:text-2xl w-full text-center sm:text-left leading-snug">
+            「おまえ、きしょいな」
+          </div>
+          <p id="reframe-effect-text" class="hidden mt-2 text-cyan-300 text-xs sm:text-sm animate-pulse">
+            ✨ ことばの トゲが ぐにゃぐにゃに なった！
+          </p>
+        </div>
+      </div>
+
+      <!-- 中段：ステージ進行・フェーズ・ココロHPバー -->
+      <div class="px-1 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-base">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="stage-badge" class="bg-white text-black px-2 py-0.5 font-bold">
+            STAGE 1 / 4
+          </span>
+          <span id="encounter-badge" class="border border-cyan-400 text-cyan-300 px-2 py-0.5 font-bold">
+            1もんめ / 5もん
+          </span>
+          <span id="phase-badge" class="text-cyan-300 font-bold">
+            PHASE 1: こころの うけとめ
+          </span>
+        </div>
+
+        <!-- ココロHPバー -->
+        <div class="flex items-center gap-2">
+          <span class="text-yellow-300 font-bold">ココロ HP</span>
+          <div class="w-24 sm:w-32 h-4 sm:h-5 bg-red-600 border-2 border-white relative">
+            <div id="hp-bar-fill" class="h-full bg-yellow-400 transition-all duration-300" style="width: 100%;"></div>
+          </div>
+          <span id="hp-text" class="font-bold">20 / 20</span>
+        </div>
+      </div>
+
+      <!-- 制限時間バー -->
+      <div id="timer-container" class="hidden px-1 flex items-center gap-2">
+        <span class="text-xs text-orange-300 whitespace-nowrap">のこりじかん</span>
+        <div class="w-full h-2.5 bg-gray-800 border border-gray-500">
+          <div id="timer-bar-fill" class="h-full bg-orange-400 transition-all duration-100" style="width: 100%;"></div>
+        </div>
+        <span id="timer-text" class="text-xs text-orange-300 w-10 text-right">45s</span>
+      </div>
+
+      <!-- 下部：タイピング バトルボックス -->
+      <div id="battle-box" class="ut-box p-3.5 sm:p-5 flex flex-col justify-between min-h-[215px] sm:min-h-[245px] cursor-text">
+        
+        <!-- iPad / タッチデバイス用 キーボード呼び出し透明入力欄（ローマ字モード時） -->
+        <input
+          type="text"
+          id="ipad-romaji-bridge"
+          class="ipad-ghost-input"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+          inputmode="text"
+          aria-label="タイピング入力"
+        />
+
+        <!-- ガイドメッセージ -->
+        <div class="flex flex-wrap items-center justify-between gap-1 mb-2 relative z-0">
+          <span id="prompt-instruction" class="text-xs sm:text-base text-cyan-300 font-bold">
+            💭 じぶんの「こころのこえ」を タイピングしよう！
+          </span>
+          <span id="input-mode-indicator" class="text-xs text-gray-300 border border-gray-600 px-2 py-0.5">
+            ローマ字モード
+          </span>
+        </div>
+
+        <!-- お題表示枠 -->
+        <div id="target-frame" class="thought-frame p-3 sm:p-5 my-1 flex flex-col items-center justify-center text-center gap-1.5 relative z-0">
+          <!-- 漢字まじり表示 -->
+          <div id="target-display-kanji" class="text-lg sm:text-2xl font-bold tracking-wider text-white">
+            これは 自動的に 言っているだけ
+          </div>
+
+          <!-- ひらがな進行状況 -->
+          <div id="target-hiragana-progress" class="text-sm sm:text-lg tracking-widest mt-0.5 break-all">
+            <span id="hiragana-done" class="text-yellow-300"></span><span id="hiragana-current" class="underline decoration-2 text-white">こ</span><span id="hiragana-todo" class="text-gray-400">れはじどうてきにいっているだけ</span>
+          </div>
+
+          <!-- ローマ字ガイド（ローマ字モード時） -->
+          <div id="romaji-guide-area" class="mt-1.5 text-base sm:text-xl font-mono tracking-wider bg-black/70 px-3 sm:px-4 py-1.5 rounded border border-gray-700 break-all max-w-full">
+            <span id="romaji-done" class="text-green-400"></span><span id="romaji-todo" class="text-white">korehazidoutekiniitteirudake</span><span class="cursor-blink text-yellow-300">_</span>
+          </div>
+
+          <!-- かな・直接入力用テキストボックス（かなモード時） -->
+          <div id="kana-input-area" class="hidden w-full max-w-md mt-2 relative z-20">
+            <input
+              type="text"
+              id="kana-input-field"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="ここをタップして ひらがなを にゅうりょく"
+              class="w-full bg-black border-2 border-yellow-300 text-white text-center text-lg sm:text-2xl py-2 px-3 focus:outline-none rounded"
+            />
+            <p class="text-xs text-gray-300 mt-1">※iPadのフリックやローマ字変換でひらがなを入れてね</p>
+          </div>
+        </div>
+
+        <!-- 下部アクション・ヒントバー -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-gray-300 mt-2 pt-2 border-t border-gray-800 relative z-0">
+          <span id="hint-text" class="text-yellow-200">📱 iPadは このわくをタップすると キーボードがでるよ！</span>
+          <span id="miss-counter" class="text-gray-400">ミス: 0かい</span>
+        </div>
+
+        <!-- オーバーレイ（Phaseクリア / ステージクリア / 優しいリトライ） -->
+        <div id="box-overlay" class="hidden absolute inset-0 bg-black/95 flex flex-col items-center justify-center p-4 sm:p-6 text-center z-30">
+          <div id="overlay-icon" class="text-3xl sm:text-4xl mb-1.5">✨</div>
+          <h3 id="overlay-title" class="text-lg sm:text-2xl font-bold text-yellow-300 mb-2">
+            ぐにゃぐにゃ せいこう！
+          </h3>
+          <p id="overlay-desc" class="text-xs sm:text-base text-gray-200 mb-4 max-w-md leading-relaxed">
+            相手の言葉を「ただの自動音声」として受け止められたね！
+          </p>
+          <button id="btn-overlay-next" type="button" class="ut-btn-primary px-7 py-2.5 text-base sm:text-lg font-bold">
+            つぎへ すすむ ▶
+          </button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ==================== 3. ステージクリア / 全クリア画面 ==================== -->
+    <div id="screen-clear" class="hidden ut-box p-5 sm:p-9 flex-col items-center text-center gap-5">
+      <div id="clear-banner" class="text-yellow-300 text-3xl sm:text-5xl font-bold tracking-widest animate-bounce">
+        ★ ALL STAGE CLEAR! ★
+      </div>
+      <div id="clear-monster-preview" class="w-24 h-24 sm:w-28 sm:h-28 animate-squishy-char"></div>
+      <p id="clear-message" class="text-base sm:text-xl text-white leading-relaxed max-w-lg">
+        おめでとう！ すべての ステージを クリアしたよ！<br>
+        <span class="text-cyan-300 text-sm sm:text-base">きつい ことばも「ぐにゃぐにゃ」に うけとめて、じょうずに かえせたね！</span>
+      </p>
+
+      <!-- 成績表示 -->
+      <div class="border-2 border-white p-4 w-full max-w-sm space-y-2 text-sm sm:text-lg">
+        <div class="flex justify-between">
+          <span class="text-gray-300">のこり ココロHP:</span>
+          <span id="result-hp" class="text-yellow-300 font-bold">20 / 20</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-gray-300">ミスした かいすう:</span>
+          <span id="result-miss" class="text-cyan-300 font-bold">0 かい</span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap justify-center gap-3 mt-1">
+        <button id="btn-replay" type="button" class="ut-btn-primary text-lg sm:text-xl font-bold px-7 py-3">
+          もういちど あそぶ ↺
+        </button>
+        <button id="btn-clear-home" type="button" class="ut-btn text-lg sm:text-xl font-bold px-7 py-3">
+          タイトルへ もどる
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. 4カテゴリー・ステージデータベース（各ステージ 10×10×10 = 100通り / 計400通り）
+     * ============================================================================
+     */
+    const STAGE_CATEGORIES = [
+      {
+        id: 1,
+        title: "STAGE 1: からかい・強い口調の森",
+        shortTitle: "からかい・強い口調",
+        enemyName: "トゲトゲモンスター",
+        spriteTheme: "spiky",
+        // 相手のきつい言葉（10種）
+        enemyLines: [
+          { spiky: "「おまえ、きしょいな！」", squishy: "「おまえ、きしょいな〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「うわ、ダサっ！なにそれ！」", squishy: "「うわ、ダサっ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「おまえなんか あっちいけよ！」", squishy: "「あっちいけよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「ほんと ヘタクソだよな！」", squishy: "「ヘタクソだよな〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「うざいんだよ、だまれ！」", squishy: "「うざいんだよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「おまえの やりかた へん！」", squishy: "「やりかた へん〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「チビは 後ろに いろよ！」", squishy: "「後ろに いろよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「なに ニヤニヤ してんだよ！」", squishy: "「ニヤニヤ してんだよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「おまえとは チーム 組みたくない！」", squishy: "「チーム 組みたくない〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「そんなことも 知らないのかよ！」", squishy: "「知らないのかよ〜…（ぐにゃぐにゃ）」" }
+        ],
+        // Phase 1: 心の受け止め・リフレーミング（10種）
+        phase1Thoughts: [
+          { kanji: "これは 自動的に 言っているだけ", hira: "これはじどうてきにいっているだけ" },
+          { kanji: "ただの 風の おと みたいなもの", hira: "ただのかぜのおとみたいなもの" },
+          { kanji: "相手の 気分の 問題 だな", hira: "あいてのきぶんのもんだいだな" },
+          { kanji: "ぼくの 価値は 変わらないよ", hira: "ぼくのかちはかわらないよ" },
+          { kanji: "トゲのある 言葉は 受け取らない", hira: "とげのあることばはうけとらない" },
+          { kanji: "相手は いま イライラしてるだけ", hira: "あいてはいまいらいらしてるだけ" },
+          { kanji: "ロボットの 音声だと 思おう", hira: "ろぼっとのおんせいだとおもおう" },
+          { kanji: "言いたいだけ 言わせておこう", hira: "いいたいだけいわせておこう" },
+          { kanji: "こころの バリアで はじきかえす", hira: "こころのばりあではじきかえす" },
+          { kanji: "みんな 好みが ちがうだけだよ", hira: "みんなこのみがちがうだけだよ" }
+        ],
+        // Phase 2: 上手なやり過ごし・返答（10種）
+        phase2Replies: [
+          { kanji: "へー、そうなんだ", hira: "へー、そうなんだ" },
+          { kanji: "まあ、人それぞれ だよね", hira: "まあ、ひとそれぞれだよね" },
+          { kanji: "そう 思うんだね", hira: "そうおもうんだね" },
+          { kanji: "ふーん、なるほどね", hira: "ふーん、なるほどね" },
+          { kanji: "ぼくは これで いいんだ", hira: "ぼくはこれでいいんだ" },
+          { kanji: "そういう 考えも あるね", hira: "そういうかんがえもあるね" },
+          { kanji: "べつに いいよ", hira: "べつにいいよ" },
+          { kanji: "はいはい、わかったよ", hira: "はいはい、わかったよ" },
+          { kanji: "いま べつのこと 考えてた", hira: "いまべつのことかんがえてた" },
+          { kanji: "おしえてくれて どうも", hira: "おしえてくれてどうも" }
+        ],
+        friendlyReplies: [
+          "「…まあ、人それぞれ だよな！」",
+          "「なんだ、ぜんぜん 効いてないみたいだ…」",
+          "「まあ、いっか！ べつのこと しよう！」"
+        ]
+      },
+      {
+        id: 2,
+        title: "STAGE 2: 失敗・指摘の洞窟",
+        shortTitle: "失敗・指摘されたとき",
+        enemyName: "ツンツンバット",
+        spriteTheme: "spiky",
+        enemyLines: [
+          { spiky: "「なんだよ、それも できないの？」", squishy: "「それも できないの〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「おまえの せいで 負けたじゃん！」", squishy: "「おまえの せいで〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「また まちがえてるよ！」", squishy: "「また まちがえてるよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「ちゃんと ルール わかってんの？」", squishy: "「ルール わかってんの〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「そんな ミス するなよ！」", squishy: "「ミス するなよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「どうして 忘れたんだよ！」", squishy: "「どうして 忘れたんだよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「字が きたなくて 読めないよ！」", squishy: "「字が きたなくて〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「今の 絶対 アウトだっただろ！」", squishy: "「絶対 アウトだっただろ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「やる気 あるのかよ！」", squishy: "「やる気 あるのかよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「もう 一回 最初から やり直せ！」", squishy: "「最初から やり直せ〜…（ぐにゃぐにゃ）」" }
+        ],
+        phase1Thoughts: [
+          { kanji: "できないことが あっても だいじょうぶ", hira: "できないことがあってもだいじょうぶ" },
+          { kanji: "まちがえるのは 練習の 途中だから", hira: "まちがえるのはれんしゅうのとちゅうだから" },
+          { kanji: "うそで 隠さなくて いいんだよ", hira: "うそでかくさなくていいんだよ" },
+          { kanji: "だれにでも 失敗は あるよね", hira: "だれにでもしっぱいはあるよね" },
+          { kanji: "まずは 落ち着いて 事実を 見よう", hira: "まずはおちついてじじつをみよう" },
+          { kanji: "失敗しても ぼくは ダメじゃない", hira: "しっぱいしてもぼくはだめじゃない" },
+          { kanji: "つぎに 気をつければ それでいい", hira: "つぎにきをつければそれでいい" },
+          { kanji: "あわてて 言い訳 しなくていい", hira: "あわてていいわけしなくていい" },
+          { kanji: "ひとつずつ できるようになれば いい", hira: "ひとつずつできるようになればいい" },
+          { kanji: "いま 気づけて ラッキーだった", hira: "いまきづけてらっきーだった" }
+        ],
+        phase2Replies: [
+          { kanji: "これから おぼえる ところだよ", hira: "これからおぼえるところだよ" },
+          { kanji: "ごめん、つぎは 気をつけるね", hira: "ごめん、つぎはきをつけるね" },
+          { kanji: "教えてくれて ありがとう", hira: "おしえてくれてありがとう" },
+          { kanji: "たしかに まちがえた、直すね", hira: "たしかにまちがえた、なおすね" },
+          { kanji: "もう 一回 チャレンジ してみるよ", hira: "もういっかいちゃれんじしてみるよ" },
+          { kanji: "うっかり してたよ、ごめんね", hira: "うっかりしてたよ、ごめんね" },
+          { kanji: "いま 練習してるところなんだ", hira: "いまれんしゅうしてるところなんだ" },
+          { kanji: "つぎは うまく できるようにするね", hira: "つぎはうまくできるようにするね" },
+          { kanji: "わかった、確認 してみるよ", hira: "わかった、かくにんしてみるよ" },
+          { kanji: "じぶんでも 惜しかったと 思うよ", hira: "じぶんでもおしかったとおもうよ" }
+        ],
+        friendlyReplies: [
+          "「まあ、最初は だれでも むずかしいよな！」",
+          "「素直に 言えるの、なんか かっこいいな！」",
+          "「よし、つぎ 一緒に やってみようぜ！」"
+        ]
+      },
+      {
+        id: 3,
+        title: "STAGE 3: ケンカ・言い合いの火山",
+        shortTitle: "ケンカ・言い合い",
+        enemyName: "メラメラゴーレム",
+        spriteTheme: "spiky",
+        enemyLines: [
+          { spiky: "「おまえが 先に ぶつかったんだろ！」", squishy: "「先に ぶつかったんだろ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「ズルするなよ！ 卑怯者！」", squishy: "「ズルするなよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「ぼくが 先に 使ってたんだ！」", squishy: "「先に 使ってたんだ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「おまえの 意見なんか 聞かない！」", squishy: "「意見なんか 聞かない〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「絶対 謝らないからな！」", squishy: "「謝らないからな〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「もう 絶交だからな！」", squishy: "「絶交だからな〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「おまえが 悪いって みんな言ってる！」", squishy: "「みんな言ってる〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「うるさい！ 言い返すな！」", squishy: "「言い返すな〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「勝手に 触るなよ！」", squishy: "「勝手に 触るなよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「おまえとは 二度と 遊ばない！」", squishy: "「二度と 遊ばない〜…（ぐにゃぐにゃ）」" }
+        ],
+        phase1Thoughts: [
+          { kanji: "怒りで 言い返すと 火が 大きくなる", hira: "いかりでいいかえすとひがおおきくなる" },
+          { kanji: "まずは 深呼吸して 気持ちを 整えよう", hira: "まずはしんこきゅうしてきもちをととのえよう" },
+          { kanji: "勝ち負けに こだわらなくて いい", hira: "かちまけにこだわらなくていい" },
+          { kanji: "いったん 離れて 頭を 冷やそう", hira: "いったんはなれてあたまをひやそう" },
+          { kanji: "困ったときは 先生に 相談しよう", hira: "こまったときはせんせいにそうだんしよう" },
+          { kanji: "相手も 興奮してる だけなんだ", hira: "あいてもこうふんしてるだけなんだ" },
+          { kanji: "自分の 気持ちを 落ち着いて 伝えよう", hira: "じぶんのきもちをおちついてつたえよう" },
+          { kanji: "手を出したら 絶対に 損をする", hira: "てをだしたらぜったいにそんをする" },
+          { kanji: "おたがい 考えが ちがうだけだ", hira: "おたがいかんがえがちがうだけだ" },
+          { kanji: "６びょう 数えて 怒りを 逃がそう", hira: "ろくびょうかぞえていかりをにがそう" }
+        ],
+        phase2Replies: [
+          { kanji: "いったん 落ち着いて 話そうよ", hira: "いったんおちついてはなそうよ" },
+          { kanji: "ちょっと 離れて 頭を 冷やすね", hira: "ちょっとはなれてあたまをひやすね" },
+          { kanji: "先生に 間に入って もらおう", hira: "せんせいにあいだにはいってもらおう" },
+          { kanji: "ぶつかって ごめん、わざとじゃないよ", hira: "ぶつかってごめん、わざとじゃないよ" },
+          { kanji: "じゅんばんに 使えば いいよね", hira: "じゅんばんにつかえばいいよね" },
+          { kanji: "ぼくは こう 思ったんだよ", hira: "ぼくはこうおもったんだよ" },
+          { kanji: "ケンカは したくないから またあとでね", hira: "けんかはしたくないからまたあとでね" },
+          { kanji: "おたがい 気持ちを 伝え合おうよ", hira: "おたがいきもちをつたえあおうよ" },
+          { kanji: "いまは 話が まとまらないね", hira: "いまははなしがまとまらないね" },
+          { kanji: "あとで ゆっくり 話し合おう", hira: "あとでゆっくりはなしあおう" }
+        ],
+        friendlyReplies: [
+          "「ふう… ぼくも ちょっと 言いすぎたかも」",
+          "「そうだね、落ち着いて 話したほうが いいね」",
+          "「ごめん、ぼくも 熱くなりすぎてたよ」"
+        ]
+      },
+      {
+        id: 4,
+        title: "STAGE 4: 急かされ・理不尽の城",
+        shortTitle: "急かされ・理不尽",
+        enemyName: "イライラキング",
+        spriteTheme: "spiky",
+        enemyLines: [
+          { spiky: "「はやく しろよ、おそいな！」", squishy: "「はやく しろよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「まだ 終わってないのかよ！」", squishy: "「終わってないのかよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「おまえの せいにして いいだろ！」", squishy: "「おまえの せいに〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「いま すぐ ぼくに 譲れよ！」", squishy: "「いま すぐ 譲れよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「ぜんぶ おまえが やっとけよ！」", squishy: "「ぜんぶ やっとけよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「なんで 返事 しないんだよ！」", squishy: "「返事 しないんだよ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「とっとと 並べよ、ぐずぐずするな！」", squishy: "「ぐずぐずするな〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「ぼくの 言うとおりに しろ！」", squishy: "「言うとおりに しろ〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「さっき と言ってること ちがうじゃん！」", squishy: "「ちがうじゃん〜…（ぐにゃぐにゃ）」" },
+          { spiky: "「もう 待てないから 先に 行くぞ！」", squishy: "「先に 行くぞ〜…（ぐにゃぐにゃ）」" }
+        ],
+        phase1Thoughts: [
+          { kanji: "相手は いま とても 焦っているだけ", hira: "あいてはいまとてもあせっているだけ" },
+          { kanji: "自分の ペースで 大丈夫だよ", hira: "じぶんのぺーすでだいじょうぶだよ" },
+          { kanji: "むりな お願いは 断っても いい", hira: "むりなおねがいはことわってもいい" },
+          { kanji: "いま やってることを そのまま 伝えよう", hira: "いまやってることをそのままつたえよう" },
+          { kanji: "あわてると ミスするから 落ち着こう", hira: "あわてるとみすするからおちつこう" },
+          { kanji: "ぼくが 悪いわけじゃ ないんだよ", hira: "ぼくがわるいわけじゃないんだよ" },
+          { kanji: "できないことは できないと 言っていい", hira: "できないことはできないといっていい" },
+          { kanji: "相手の 焦りに 巻き込まれないぞ", hira: "あいてのあせりにまきこまれないぞ" },
+          { kanji: "あと 少しで 終わるから 平気だ", hira: "あとすこしでおわるからへいきだ" },
+          { kanji: "ゆっくり 呼吸して 心を 守ろう", hira: "ゆっくりこきゅうしてこころをまもろう" }
+        ],
+        phase2Replies: [
+          { kanji: "いま やってるから ちょっと待ってね", hira: "いまやってるからちょっとまってね" },
+          { kanji: "あと 少しで 終わるから 大丈夫", hira: "あとすこしでおわるからだいじょうぶ" },
+          { kanji: "それは むりだから できないよ", hira: "それはむりだからできないよ" },
+          { kanji: "自分の ことは 自分で やろうよ", hira: "じぶんのことはじぶんでやろうよ" },
+          { kanji: "順番を 守って 使おうね", hira: "じゅんばんをまもってつかおうね" },
+          { kanji: "焦らずに ゆっくり 進めるね", hira: "あせらずにゆっくりすすめるね" },
+          { kanji: "先に 行ってて いいよ、あとから行くね", hira: "さきにいってていいよ、あとからいくね" },
+          { kanji: "いま 考え中だから 少し 待って", hira: "いまかんがえちゅうだからすこし matte" },
+          { kanji: "ぼくには ぼくの やり方が あるんだ", hira: "ぼくにはぼくのやりかたがあるんだ" },
+          { kanji: "手伝って ほしいなら 頼んでね", hira: "てつだってほしいならたのんでね" }
+        ],
+        friendlyReplies: [
+          "「おっと、ぼく ひとりで 焦りすぎてたな！」",
+          "「わかった、ゆっくり 待ってるよ！」",
+          "「そうだね、自分の ペースで いいよね！」"
+        ]
+      }
+    ];
+
+    // 誤字修正（Stage 4 Reply 8のひらがな）
+    STAGE_CATEGORIES[3].phase2Replies[7].hira = "いまかんがえちゅうだからすこしまって";
+
+    /**
+     * ============================================================================
+     * 2. ドット絵キャラクター描画（SVGピクセルアート生成）
+     * ============================================================================
+     */
+    const SPRITE_MAPS = {
+      spiky: [
+        "002000000200",
+        "021200002120",
+        "211111111112",
+        "011441144110",
+        "211411114112",
+        "011111111110",
+        "211222222112",
+        "011244442110",
+        "001111111100",
+        "021100001120",
+        "211000000112",
+        "000000000000"
+      ],
+      squishy: [
+        "000000000000",
+        "000333333000",
+        "003111111300",
+        "031141141130",
+        "031141141130",
+        "311111111113",
+        "311144441113",
+        "311411114113",
+        "031111111130",
+        "003311113300",
+        "033000000330",
+        "000000000000"
+      ],
+      friendly: [
+        "000500005000",
+        "000111111000",
+        "001111111100",
+        "011411114110",
+        "014141141410",
+        "011111111110",
+        "011511115110",
+        "011144441110",
+        "001111111100",
+        "000110011000",
+        "001100001100",
+        "000000000000"
+      ]
+    };
+
+    const PALETTE = {
+      "1": "#ffffff",
+      "2": "#ff3b3b",
+      "3": "#67e8f9",
+      "4": "#000000",
+      "5": "#fde047"
+    };
+
+    function renderPixelSprite(containerId, mood) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      const map = SPRITE_MAPS[mood] || SPRITE_MAPS.spiky;
+      let rects = "";
+      for (let y = 0; y < map.length; y++) {
+        for (let x = 0; x < map[y].length; x++) {
+          const code = map[y][x];
+          if (code !== "0" && PALETTE[code]) {
+            rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${PALETTE[code]}" />`;
+          }
+        }
+      }
+      container.innerHTML = `
+        <svg viewBox="0 0 12 12" class="w-full h-full" shape-rendering="crispEdges">
+          ${rects}
+        </svg>
+      `;
+    }
+
+    /**
+     * ============================================================================
+     * 3. 8bit風サウンドエフェクト（Web Audio API）
+     * ============================================================================
+     */
+    class RetroSound {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume();
+        }
+      }
+
+      playTone(freq, type, duration, vol = 0.12, delay = 0) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+
+        try {
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) {
+          // 音声再生エラーは無視
+        }
+      }
+
+      playType() {
+        this.playTone(740, "square", 0.045, 0.07);
+      }
+
+      playMiss() {
+        this.playTone(145, "sawtooth", 0.15, 0.13);
+      }
+
+      playEnemyVoice() {
+        this.playTone(220, "square", 0.07, 0.09, 0);
+        this.playTone(190, "square", 0.07, 0.09, 0.08);
+        this.playTone(170, "square", 0.1, 0.09, 0.16);
+      }
+
+      playPhaseClear() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, idx) => {
+          this.playTone(n, "triangle", 0.14, 0.14, idx * 0.07);
+        });
+      }
+
+      playVictory() {
+        const melody = [
+          { f: 523.25, d: 0.12, t: 0 },
+          { f: 523.25, d: 0.12, t: 0.14 },
+          { f: 523.25, d: 0.12, t: 0.28 },
+          { f: 659.25, d: 0.35, t: 0.44 },
+          { f: 587.33, d: 0.2,  t: 0.82 },
+          { f: 659.25, d: 0.2,  t: 1.05 },
+          { f: 783.99, d: 0.5,  t: 1.28 }
+        ];
+        melody.forEach(m => this.playTone(m.f, "square", m.d, 0.11, m.t));
+      }
+    }
+
+    const sound = new RetroSound();
+
+    /**
+     * ============================================================================
+     * 4. 小学生向け柔軟ローマ字判定エンジン
+     * ============================================================================
+     */
+    const KANA_ROMAJI_MAP = {
+      "あ": ["a"], "い": ["i"], "う": ["u"], "え": ["e"], "お": ["o"],
+      "か": ["ka", "ca"], "き": ["ki"], "く": ["ku", "cu"], "け": ["ke"], "こ": ["ko", "co"],
+      "さ": ["sa"], "し": ["shi", "si", "ci"], "す": ["su"], "せ": ["se"], "そ": ["so"],
+      "た": ["ta"], "ち": ["chi", "ti"], "つ": ["tsu", "tu"], "て": ["te"], "と": ["to"],
+      "な": ["na"], "に": ["ni"], "ぬ": ["nu"], "ね": ["ne"], "の": ["no"],
+      "は": ["ha"], "ひ": ["hi"], "ふ": ["hu", "fu"], "へ": ["he"], "ほ": ["ho"],
+      "ま": ["ma"], "み": ["mi"], "む": ["mu"], "め": ["me"], "も": ["mo"],
+      "や": ["ya"], "ゆ": ["yu"], "よ": ["yo"],
+      "ら": ["ra"], "り": ["ri"], "る": ["ru"], "れ": ["re"], "ろ": ["ro"],
+      "わ": ["wa"], "を": ["wo"], "ん": ["nn", "n"],
+      "が": ["ga"], "ぎ": ["gi"], "ぐ": ["gu"], "げ": ["ge"], "ご": ["go"],
+      "ざ": ["za"], "じ": ["ji", "zi"], "ず": ["zu"], "ぜ": ["ze"], "ぞ": ["zo"],
+      "だ": ["da"], "ぢ": ["di", "ji"], "づ": ["du", "zu"], "で": ["de"], "ど": ["do"],
+      "ば": ["ba"], "び": ["bi"], "ぶ": ["bu"], "べ": ["be"], "ぼ": ["bo"],
+      "ぱ": ["pa"], "ぴ": ["pi"], "ぷ": ["pu"], "ぺ": ["pe"], "ぽ": ["po"],
+      "ぁ": ["xa", "la"], "ぃ": ["xi", "li"], "ぅ": ["xu", "lu"], "ぇ": ["xe", "le"], "ぉ": ["xo", "lo"],
+      "ゃ": ["xya", "lya"], "ゅ": ["xyu", "lyu"], "ょ": ["xyo", "lyo"],
+      "っ": ["xtu", "ltu", "xtsu", "ltsu"],
+      "きゃ": ["kya"], "きゅ": ["kyu"], "きょ": ["kyo"],
+      "しゃ": ["sha", "sya"], "しゅ": ["shu", "syu"], "しょ": ["sho", "syo"],
+      "ちゃ": ["cha", "tya", "cya"], "ちゅ": ["chu", "tyu", "cyu"], "ちょ": ["cho", "tyo", "cyo"],
+      "にゃ": ["nya"], "にゅ": ["nyu"], "にょ": ["nyo"],
+      "ひゃ": ["hya"], "ひゅ": ["hyu"], "ひょ": ["hyo"],
+      "みゃ": ["mya"], "みゅ": ["myu"], "みょ": ["myo"],
+      "りゃ": ["rya"], "りゅ": ["ryu"], "りょ": ["ryo"],
+      "ぎゃ": ["gya"], "ぎゅ": ["gyu"], "ぎょ": ["gyo"],
+      "じゃ": ["ja", "zya", "jya"], "じゅ": ["ju", "zyu", "jyu"], "じょ": ["jo", "zyo", "jyo"],
+      "びゃ": ["bya"], "びゅ": ["byu"], "びょ": ["byo"],
+      "ぴゃ": ["pya"], "ぴゅ": ["pyu"], "ぴょ": ["pyo"],
+      "ー": ["-"], "、": [","], "。": ["."], "！": ["!"], "？": ["?"],
+      "６": ["6"]
+    };
+
+    function tokenizeHiragana(hiraganaStr) {
+      const tokens = [];
+      let i = 0;
+      while (i < hiraganaStr.length) {
+        const twoChar = hiraganaStr.slice(i, i + 2);
+        const oneChar = hiraganaStr[i];
+
+        if (oneChar === "っ" && i + 1 < hiraganaStr.length) {
+          const nextTwo = hiraganaStr.slice(i + 1, i + 3);
+          const nextOne = hiraganaStr[i + 1];
+          const nextOptions = KANA_ROMAJI_MAP[nextTwo] || KANA_ROMAJI_MAP[nextOne] || [];
+          const doubled = [];
+          nextOptions.forEach(opt => {
+            const firstConsonant = opt[0];
+            if (firstConsonant && !"aiueon-6".includes(firstConsonant)) {
+              if (!doubled.includes(firstConsonant)) {
+                doubled.push(firstConsonant);
+              }
+            }
+          });
+          tokens.push({
+            kana: "っ",
+            options: [...doubled, "xtu", "ltu", "xtsu", "ltsu"]
+          });
+          i += 1;
+          continue;
+        }
+
+        if (oneChar === "ん") {
+          const nextChar = hiraganaStr[i + 1] || "";
+          const nextOptions = KANA_ROMAJI_MAP[nextChar] || [];
+          const needsDoubleN = !nextChar || nextOptions.some(o => "aiueony".includes(o[0]));
+          tokens.push({
+            kana: "ん",
+            options: needsDoubleN ? ["nn"] : ["n", "nn"]
+          });
+          i += 1;
+          continue;
+        }
+
+        if (twoChar.length === 2 && KANA_ROMAJI_MAP[twoChar]) {
+          tokens.push({
+            kana: twoChar,
+            options: [...KANA_ROMAJI_MAP[twoChar]]
+          });
+          i += 2;
+          continue;
+        }
+
+        tokens.push({
+          kana: oneChar,
+          options: KANA_ROMAJI_MAP[oneChar] ? [...KANA_ROMAJI_MAP[oneChar]] : [oneChar]
+        });
+        i += 1;
+      }
+      return tokens;
+    }
+
+    /**
+     * ============================================================================
+     * 5. ゲーム状態管理（4ステージ × 5問選出・100パターン抽選）
+     * ============================================================================
+     */
+    const ENCOUNTERS_PER_STAGE = 5;
+
+    const state = {
+      inputMode: "romaji",      // "romaji" | "kana"
+      hasTimer: false,          // true | false
+      playMode: "campaign",     // "campaign" (1->4) | "single"
+      selectedSingleStage: 0,   // 0..3
+
+      stageIndex: 0,            // 0..3
+      encounterIndex: 0,        // 0..4 (各ステージ5問)
+      stageEncounters: [],      // 現在のステージで出題される5問のペア配列
+      phase: 1,                 // 1 (心の声) | 2 (返答)
+
+      maxHp: 20,
+      hp: 20,
+      totalMiss: 0,
+      timerSeconds: 45,
+      timeLeft: 45,
+      timerInterval: null,
+      isPaused: false,
+
+      tokens: [],
+      tokenIndex: 0,
+      currentTypedInToken: "",
+      romajiHistory: "",
+      kanaTarget: ""
+    };
+
+    // DOM要素キャッシュ
+    const el = {
+      screenTitle: document.getElementById("screen-title"),
+      screenBattle: document.getElementById("screen-battle"),
+      screenClear: document.getElementById("screen-clear"),
+      btnSound: document.getElementById("btn-sound"),
+      btnHome: document.getElementById("btn-home"),
+
+      optRomaji: document.getElementById("opt-romaji"),
+      optKana: document.getElementById("opt-kana"),
+      optNoTimer: document.getElementById("opt-notimer"),
+      optTimer: document.getElementById("opt-timer"),
+      modeCampaign: document.getElementById("mode-campaign"),
+      stageSelectBtns: document.querySelectorAll(".stage-select-btn"),
+      btnStart: document.getElementById("btn-start"),
+
+      enemySprite: document.getElementById("enemy-sprite"),
+      enemyNameTag: document.getElementById("enemy-name-tag"),
+      enemyStatusTag: document.getElementById("enemy-status-tag"),
+      enemyBubble: document.getElementById("enemy-bubble"),
+      reframeEffectText: document.getElementById("reframe-effect-text"),
+
+      stageBadge: document.getElementById("stage-badge"),
+      encounterBadge: document.getElementById("encounter-badge"),
+      phaseBadge: document.getElementById("phase-badge"),
+      hpBarFill: document.getElementById("hp-bar-fill"),
+      hpText: document.getElementById("hp-text"),
+
+      timerContainer: document.getElementById("timer-container"),
+      timerBarFill: document.getElementById("timer-bar-fill"),
+      timerText: document.getElementById("timer-text"),
+
+      battleBox: document.getElementById("battle-box"),
+      ipadRomajiBridge: document.getElementById("ipad-romaji-bridge"),
+      promptInstruction: document.getElementById("prompt-instruction"),
+      inputModeIndicator: document.getElementById("input-mode-indicator"),
+      targetFrame: document.getElementById("target-frame"),
+      targetDisplayKanji: document.getElementById("target-display-kanji"),
+      hiraganaDone: document.getElementById("hiragana-done"),
+      hiraganaCurrent: document.getElementById("hiragana-current"),
+      hiraganaTodo: document.getElementById("hiragana-todo"),
+
+      romajiGuideArea: document.getElementById("romaji-guide-area"),
+      romajiDone: document.getElementById("romaji-done"),
+      romajiTodo: document.getElementById("romaji-todo"),
+
+      kanaInputArea: document.getElementById("kana-input-area"),
+      kanaInputField: document.getElementById("kana-input-field"),
+
+      hintText: document.getElementById("hint-text"),
+      missCounter: document.getElementById("miss-counter"),
+
+      boxOverlay: document.getElementById("box-overlay"),
+      overlayIcon: document.getElementById("overlay-icon"),
+      overlayTitle: document.getElementById("overlay-title"),
+      overlayDesc: document.getElementById("overlay-desc"),
+      btnOverlayNext: document.getElementById("btn-overlay-next"),
+
+      clearBanner: document.getElementById("clear-banner"),
+      clearMessage: document.getElementById("clear-message"),
+      resultHp: document.getElementById("result-hp"),
+      resultMiss: document.getElementById("result-miss"),
+      btnReplay: document.getElementById("btn-replay"),
+      btnClearHome: document.getElementById("btn-clear-home")
+    };
+
+    renderPixelSprite("title-monster-preview", "spiky");
+
+    // タイトル画面の各種設定ボタン
+    el.optRomaji.addEventListener("click", () => {
+      state.inputMode = "romaji";
+      el.optRomaji.classList.add("active");
+      el.optRomaji.textContent = "♥ ローマ字入力";
+      el.optKana.classList.remove("active");
+      el.optKana.textContent = "　 かな・直接入力 (iPadむけ)";
+      sound.playType();
+    });
+
+    el.optKana.addEventListener("click", () => {
+      state.inputMode = "kana";
+      el.optKana.classList.add("active");
+      el.optKana.textContent = "♥ かな・直接入力 (iPadむけ)";
+      el.optRomaji.classList.remove("active");
+      el.optRomaji.textContent = "　 ローマ字入力";
+      sound.playType();
+    });
+
+    el.optNoTimer.addEventListener("click", () => {
+      state.hasTimer = false;
+      el.optNoTimer.classList.add("active");
+      el.optNoTimer.textContent = "♥ なし（じっくり）";
+      el.optTimer.classList.remove("active");
+      el.optTimer.textContent = "　 あり（45びょう）";
+      sound.playType();
+    });
+
+    el.optTimer.addEventListener("click", () => {
+      state.hasTimer = true;
+      el.optTimer.classList.add("active");
+      el.optTimer.textContent = "♥ あり（45びょう）";
+      el.optNoTimer.classList.remove("active");
+      el.optNoTimer.textContent = "　 なし（じっくり）";
+      sound.playType();
+    });
+
+    function clearModeSelectionUI() {
+      el.modeCampaign.classList.remove("active");
+      el.modeCampaign.textContent = "　 ステージ1から じゅんばんに クリア（全4ステージ）";
+      el.stageSelectBtns.forEach(btn => {
+        btn.classList.remove("active");
+        const idx = Number(btn.dataset.stageSelect);
+        const cat = STAGE_CATEGORIES[idx];
+        btn.innerHTML = `　 STAGE ${cat.id}: ${cat.shortTitle} <span class="text-gray-400">(100種)</span>`;
+      });
+    }
+
+    el.modeCampaign.addEventListener("click", () => {
+      state.playMode = "campaign";
+      clearModeSelectionUI();
+      el.modeCampaign.classList.add("active");
+      el.modeCampaign.textContent = "♥ ステージ1から じゅんばんに クリア（全4ステージ）";
+      sound.playType();
+    });
+
+    el.stageSelectBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.stageSelect);
+        state.playMode = "single";
+        state.selectedSingleStage = idx;
+        clearModeSelectionUI();
+        btn.classList.add("active");
+        const cat = STAGE_CATEGORIES[idx];
+        btn.innerHTML = `♥ STAGE ${cat.id}: ${cat.shortTitle} <span class="text-yellow-200">(100種)</span>`;
+        sound.playType();
+      });
+    });
+
+    el.btnSound.addEventListener("click", () => {
+      sound.enabled = !sound.enabled;
+      el.btnSound.textContent = sound.enabled ? "🔊 おと: ON" : "🔇 おと: OFF";
+      if (sound.enabled) sound.playType();
+    });
+
+    el.btnHome.addEventListener("click", () => {
+      stopTimer();
+      showScreen("title");
+    });
+
+    el.btnClearHome.addEventListener("click", () => {
+      stopTimer();
+      showScreen("title");
+    });
+
+    el.btnStart.addEventListener("click", startNewGame);
+    el.btnReplay.addEventListener("click", startNewGame);
+
+    function showScreen(name) {
+      el.screenTitle.classList.add("hidden");
+      el.screenBattle.classList.add("hidden");
+      el.screenBattle.classList.remove("flex");
+      el.screenClear.classList.add("hidden");
+      el.screenClear.classList.remove("flex");
+
+      if (name === "title") {
+        el.screenTitle.classList.remove("hidden");
+        el.btnHome.classList.add("hidden");
+      } else if (name === "battle") {
+        el.screenBattle.classList.remove("hidden");
+        el.screenBattle.classList.add("flex");
+        el.btnHome.classList.remove("hidden");
+      } else if (name === "clear") {
+        el.screenClear.classList.remove("hidden");
+        el.screenClear.classList.add("flex");
+        el.btnHome.classList.remove("hidden");
+      }
+    }
+
+    // 100通りの組み合わせプールから重複なしで5問をランダム抽出する関数
+    function generateStageEncounters(stageIdx) {
+      const cat = STAGE_CATEGORIES[stageIdx];
+      const allCombos = [];
+      for (let e = 0; e < cat.enemyLines.length; e++) {
+        for (let p1 = 0; p1 < cat.phase1Thoughts.length; p1++) {
+          for (let p2 = 0; p2 < cat.phase2Replies.length; p2++) {
+            allCombos.push({
+              enemy: cat.enemyLines[e],
+              phase1: cat.phase1Thoughts[p1],
+              phase2: cat.phase2Replies[p2],
+              friendly: cat.friendlyReplies[(e + p1 + p2) % cat.friendlyReplies.length]
+            });
+          }
+        }
+      }
+      // フィッシャー・イェーツ法でシャッフル（1000通りの中から5問を厳選）
+      for (let i = allCombos.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [allCombos[i], allCombos[j]] = [allCombos[j], allCombos[i]];
+      }
+      // 相手のセリフが連続で被らないように先頭5問を選ぶ
+      const picked = [];
+      const usedEnemySpiky = new Set();
+      for (const combo of allCombos) {
+        if (!usedEnemySpiky.has(combo.enemy.spiky)) {
+          picked.push(combo);
+          usedEnemySpiky.add(combo.enemy.spiky);
+          if (picked.length >= ENCOUNTERS_PER_STAGE) break;
+        }
+      }
+      return picked;
+    }
+
+    function startNewGame() {
+      sound.init();
+      state.stageIndex = state.playMode === "campaign" ? 0 : state.selectedSingleStage;
+      state.encounterIndex = 0;
+      state.stageEncounters = generateStageEncounters(state.stageIndex);
+      state.phase = 1;
+      state.hp = state.maxHp;
+      state.totalMiss = 0;
+      updateHpUI();
+      el.missCounter.textContent = "ミス: 0かい";
+      showScreen("battle");
+      setupPhase();
+    }
+
+    /**
+     * ============================================================================
+     * 6. フェーズセットアップ＆UI更新
+     * ============================================================================
+     */
+    function setupPhase() {
+      state.isPaused = false;
+      el.boxOverlay.classList.add("hidden");
+
+      const cat = STAGE_CATEGORIES[state.stageIndex];
+      const encounter = state.stageEncounters[state.encounterIndex];
+      const phaseData = state.phase === 1 ? encounter.phase1 : encounter.phase2;
+
+      el.stageBadge.textContent = `STAGE ${cat.id} / ${STAGE_CATEGORIES.length}`;
+      el.encounterBadge.textContent = `${state.encounterIndex + 1}もんめ / ${ENCOUNTERS_PER_STAGE}もん`;
+      el.enemyNameTag.textContent = cat.enemyName;
+
+      if (state.phase === 1) {
+        el.phaseBadge.textContent = "PHASE 1: こころの うけとめ";
+        el.phaseBadge.className = "text-cyan-300 font-bold";
+        el.promptInstruction.textContent = "💭 じぶんの「こころのこえ」を タイピングしよう！";
+        el.promptInstruction.className = "text-xs sm:text-base text-cyan-300 font-bold";
+        el.targetFrame.className = "thought-frame p-3 sm:p-5 my-1 flex flex-col items-center justify-center text-center gap-1.5 relative z-0";
+
+        renderPixelSprite("enemy-sprite", "spiky");
+        el.enemySprite.className = "w-24 h-24 sm:w-32 sm:h-32 animate-idle";
+        el.enemyStatusTag.textContent = "トゲトゲ状態";
+        el.enemyStatusTag.className = "mt-0.5 text-xs px-2 py-0.5 bg-red-900 text-red-200 border border-red-500";
+        el.enemyBubble.textContent = encounter.enemy.spiky;
+        el.enemyBubble.classList.remove("squishy", "friendly");
+        el.reframeEffectText.classList.add("hidden");
+
+        triggerShake(el.enemyBubble);
+        sound.playEnemyVoice();
+      } else {
+        el.phaseBadge.textContent = "PHASE 2: じょうずな かえしかた";
+        el.phaseBadge.className = "text-yellow-300 font-bold";
+        el.promptInstruction.textContent = "💬 じょうずに やりすごす「かえしかた」を タイピングしよう！";
+        el.promptInstruction.className = "text-xs sm:text-base text-yellow-300 font-bold";
+        el.targetFrame.className = "speech-frame p-3 sm:p-5 my-1 flex flex-col items-center justify-center text-center gap-1.5 relative z-0";
+
+        renderPixelSprite("enemy-sprite", "squishy");
+        el.enemySprite.className = "w-24 h-24 sm:w-32 sm:h-32 animate-squishy-char";
+        el.enemyStatusTag.textContent = "ぐにゃぐにゃ状態";
+        el.enemyStatusTag.className = "mt-0.5 text-xs px-2 py-0.5 bg-cyan-900 text-cyan-200 border border-cyan-400";
+        el.enemyBubble.textContent = encounter.enemy.squishy;
+        el.enemyBubble.classList.remove("friendly");
+        el.enemyBubble.classList.add("squishy");
+        el.reframeEffectText.classList.remove("hidden");
+      }
+
+      el.targetDisplayKanji.textContent = phaseData.kanji;
+      state.kanaTarget = phaseData.hira;
+      state.tokens = tokenizeHiragana(phaseData.hira);
+      state.tokenIndex = 0;
+      state.currentTypedInToken = "";
+      state.romajiHistory = "";
+
+      if (state.inputMode === "romaji") {
+        el.inputModeIndicator.textContent = "ローマ字モード";
+        el.romajiGuideArea.classList.remove("hidden");
+        el.kanaInputArea.classList.add("hidden");
+        el.ipadRomajiBridge.classList.remove("hidden");
+        el.ipadRomajiBridge.value = "";
+        el.hintText.textContent = "📱 iPadは このわくをタップ！ PCはそのまま打てるよ！";
+        setTimeout(() => {
+          try { el.ipadRomajiBridge.focus({ preventScroll: true }); } catch(e) {}
+        }, 50);
+      } else {
+        el.inputModeIndicator.textContent = "かな・直接入力モード";
+        el.romajiGuideArea.classList.add("hidden");
+        el.ipadRomajiBridge.classList.add("hidden");
+        el.kanaInputArea.classList.remove("hidden");
+        el.kanaInputField.value = "";
+        el.hintText.textContent = "📱 下のわくをタップして ひらがなを いれてね！";
+        setTimeout(() => {
+          try { el.kanaInputField.focus({ preventScroll: true }); } catch(e) {}
+        }, 50);
+      }
+
+      updateTypingDisplay();
+      startTimerIfNeeded();
+    }
+
+    function updateTypingDisplay() {
+      let doneKana = "";
+      for (let i = 0; i < state.tokenIndex; i++) {
+        doneKana += state.tokens[i].kana;
+      }
+      const currentToken = state.tokens[state.tokenIndex];
+      const currentKana = currentToken ? currentToken.kana : "";
+      let todoKana = "";
+      for (let i = state.tokenIndex + 1; i < state.tokens.length; i++) {
+        todoKana += state.tokens[i].kana;
+      }
+
+      el.hiraganaDone.textContent = doneKana;
+      el.hiraganaCurrent.textContent = currentKana;
+      el.hiraganaTodo.textContent = todoKana;
+
+      if (state.inputMode === "romaji") {
+        let remainingRomaji = "";
+        if (currentToken) {
+          const matchedOpt = currentToken.options.find(opt => opt.startsWith(state.currentTypedInToken)) || currentToken.options[0];
+          remainingRomaji += matchedOpt.slice(state.currentTypedInToken.length);
+        }
+        for (let i = state.tokenIndex + 1; i < state.tokens.length; i++) {
+          remainingRomaji += state.tokens[i].options[0];
+        }
+
+        el.romajiDone.textContent = state.romajiHistory + state.currentTypedInToken;
+        el.romajiTodo.textContent = remainingRomaji;
+      }
+    }
+
+    function updateHpUI() {
+      const pct = Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100));
+      el.hpBarFill.style.width = `${pct}%`;
+      el.hpText.textContent = `${state.hp} / ${state.maxHp}`;
+    }
+
+    function triggerShake(element) {
+      element.classList.remove("animate-shake");
+      void element.offsetWidth;
+      element.classList.add("animate-shake");
+    }
+
+    /**
+     * ============================================================================
+     * 7. タイマー管理
+     * ============================================================================
+     */
+    function startTimerIfNeeded() {
+      stopTimer();
+      if (!state.hasTimer) {
+        el.timerContainer.classList.add("hidden");
+        return;
+      }
+      el.timerContainer.classList.remove("hidden");
+      state.timeLeft = state.timerSeconds;
+      updateTimerUI();
+
+      state.timerInterval = setInterval(() => {
+        if (state.isPaused) return;
+        state.timeLeft = Math.max(0, +(state.timeLeft - 0.1).toFixed(1));
+        updateTimerUI();
+        if (state.timeLeft <= 0) {
+          stopTimer();
+          handleGentleRetry("じかんぎれ！ ゆっくりで だいじょうぶだよ！");
+        }
+      }, 100);
+    }
+
+    function stopTimer() {
+      if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+      }
+    }
+
+    function updateTimerUI() {
+      const pct = (state.timeLeft / state.timerSeconds) * 100;
+      el.timerBarFill.style.width = `${pct}%`;
+      el.timerText.textContent = `${Math.ceil(state.timeLeft)}s`;
+    }
+
+    /**
+     * ============================================================================
+     * 8. PC & iPad 両対応 タイピング入力ハンドラ
+     * ============================================================================
+     */
+    // バトルボックスタップでiPadキーボードを確実に呼び出す
+    el.battleBox.addEventListener("click", () => {
+      if (state.isPaused) return;
+      if (state.inputMode === "romaji") {
+        el.ipadRomajiBridge.focus();
+      } else {
+        el.kanaInputField.focus();
+      }
+    });
+
+    // iPadのソフトウェアキーボード（ローマ字ブリッジinput）からの入力処理
+    el.ipadRomajiBridge.addEventListener("input", (e) => {
+      if (state.isPaused || state.inputMode !== "romaji") return;
+      const val = el.ipadRomajiBridge.value;
+      if (!val) return;
+      // 入力された文字を1文字ずつ処理してinputをクリア
+      for (const ch of val) {
+        const key = ch.toLowerCase();
+        if (/^[a-z0-9\-,.!?]$/.test(key)) {
+          processRomajiKey(key);
+        }
+      }
+      el.ipadRomajiBridge.value = "";
+    });
+
+    // PC物理キーボードからの直接入力処理
+    window.addEventListener("keydown", (e) => {
+      if (el.screenBattle.classList.contains("hidden")) return;
+      if (state.isPaused) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          el.btnOverlayNext.click();
+        }
+        return;
+      }
+      if (state.inputMode !== "romaji") return;
+
+      // ipadRomajiBridge にフォーカスがある場合は input イベント側で二重処理しないよう制御
+      if (document.activeElement === el.ipadRomajiBridge) {
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key.length !== 1) return;
+
+      const key = e.key.toLowerCase();
+      if (!/^[a-z0-9\-,.!?]$/.test(key)) return;
+
+      e.preventDefault();
+      processRomajiKey(key);
+    });
+
+    function processRomajiKey(key) {
+      if (state.isPaused) return;
+      const currentToken = state.tokens[state.tokenIndex];
+      if (!currentToken) return;
+
+      const candidate = state.currentTypedInToken + key;
+      const validOptions = currentToken.options.filter(opt => opt.startsWith(candidate));
+
+      if (validOptions.length > 0) {
+        sound.playType();
+        state.currentTypedInToken = candidate;
+
+        if (validOptions.includes(candidate)) {
+          state.romajiHistory += candidate;
+          state.tokenIndex += 1;
+          state.currentTypedInToken = "";
+        }
+
+        updateTypingDisplay();
+
+        if (state.tokenIndex >= state.tokens.length) {
+          handlePhaseSuccess();
+        }
+      } else {
+        // 直前が「ん」を単体 "n" で確定させた直後の "n" を吸収
+        if (
+          state.currentTypedInToken === "" &&
+          key === "n" &&
+          state.tokenIndex > 0 &&
+          state.tokens[state.tokenIndex - 1].kana === "ん" &&
+          state.romajiHistory.endsWith("n") &&
+          !state.romajiHistory.endsWith("nn")
+        ) {
+          sound.playType();
+          state.romajiHistory += "n";
+          updateTypingDisplay();
+          return;
+        }
+
+        handleMistake();
+      }
+    }
+
+    // かな・直接入力モード（iPadのフリック入力・IME確定対応）
+    el.kanaInputField.addEventListener("input", () => {
+      if (state.isPaused || state.inputMode !== "kana") return;
+      const rawVal = el.kanaInputField.value.replace(/[\s　]+/g, "");
+      const normalized = toHiragana(rawVal);
+
+      let matchCount = 0;
+      while (
+        matchCount < normalized.length &&
+        matchCount < state.kanaTarget.length &&
+        normalized[matchCount] === state.kanaTarget[matchCount]
+      ) {
+        matchCount++;
+      }
+
+      if (matchCount > state.tokenIndex) {
+        sound.playType();
+        state.tokenIndex = matchCount;
+        updateTypingDisplay();
+      }
+
+      if (state.tokenIndex >= state.kanaTarget.length) {
+        el.kanaInputField.blur();
+        handlePhaseSuccess();
+      }
+    });
+
+    function toHiragana(str) {
+      return str.replace(/[\u30a1-\u30f6]/g, (match) => {
+        const chr = match.charCodeAt(0) - 0x60;
+        return String.fromCharCode(chr);
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 9. ミス処理・フェーズクリア・ステージ進行演出
+     * ============================================================================
+     */
+    function handleMistake() {
+      sound.playMiss();
+      triggerShake(el.battleBox);
+      state.totalMiss += 1;
+      el.missCounter.textContent = `ミス: ${state.totalMiss}かい`;
+
+      state.hp = Math.max(0, state.hp - 1);
+      updateHpUI();
+
+      if (state.hp <= 0) {
+        stopTimer();
+        handleGentleRetry("ココロHPが 0に なっちゃった！<br>いったん しんこきゅうして、もういちど やってみよう！");
+      }
+    }
+
+    function handleGentleRetry(messageHtml) {
+      state.isPaused = true;
+      el.ipadRomajiBridge.blur();
+      el.overlayIcon.textContent = "🌿";
+      el.overlayTitle.textContent = "いったん しんこきゅう！";
+      el.overlayTitle.className = "text-lg sm:text-2xl font-bold text-green-300 mb-2";
+      el.overlayDesc.innerHTML = messageHtml;
+      el.btnOverlayNext.textContent = "このフェーズを やりなおす ↺";
+      el.btnOverlayNext.onclick = () => {
+        state.hp = state.maxHp;
+        updateHpUI();
+        setupPhase();
+      };
+      el.boxOverlay.classList.remove("hidden");
+    }
+
+    function handlePhaseSuccess() {
+      stopTimer();
+      state.isPaused = true;
+      el.ipadRomajiBridge.blur();
+
+      const cat = STAGE_CATEGORIES[state.stageIndex];
+      const encounter = state.stageEncounters[state.encounterIndex];
+
+      if (state.phase === 1) {
+        // Phase 1 クリア → 相手をぐにゃぐにゃにして Phase 2 へ
+        sound.playPhaseClear();
+        renderPixelSprite("enemy-sprite", "squishy");
+        el.enemySprite.className = "w-24 h-24 sm:w-32 sm:h-32 animate-squishy-char";
+        el.enemyBubble.textContent = encounter.enemy.squishy;
+        el.enemyBubble.classList.add("squishy");
+
+        el.overlayIcon.textContent = "🫧";
+        el.overlayTitle.textContent = "こころの うけとめ せいこう！";
+        el.overlayTitle.className = "text-lg sm:text-2xl font-bold text-cyan-300 mb-2";
+        el.overlayDesc.textContent = "じぶんの「こころのこえ」で 受け止めたから、相手の言葉のトゲが ぐにゃぐにゃに なったよ！";
+        el.btnOverlayNext.textContent = "かえしかたへ すすむ ▶";
+        el.btnOverlayNext.onclick = () => {
+          state.phase = 2;
+          setupPhase();
+        };
+        el.boxOverlay.classList.remove("hidden");
+      } else {
+        // Phase 2 クリア → 相手が笑顔になり、次の問題またはステージクリアへ
+        renderPixelSprite("enemy-sprite", "friendly");
+        el.enemyStatusTag.textContent = "にっこり状態";
+        el.enemyStatusTag.className = "mt-0.5 text-xs px-2 py-0.5 bg-yellow-900 text-yellow-200 border border-yellow-400";
+        el.enemyBubble.classList.remove("squishy");
+        el.enemyBubble.classList.add("friendly");
+        el.enemyBubble.textContent = encounter.friendly;
+
+        const isLastEncounterInStage = state.encounterIndex >= ENCOUNTERS_PER_STAGE - 1;
+        const isLastStage = state.playMode === "single" || state.stageIndex >= STAGE_CATEGORIES.length - 1;
+
+        if (isLastEncounterInStage && isLastStage) {
+          sound.playVictory();
+        } else {
+          sound.playPhaseClear();
+        }
+
+        el.overlayIcon.textContent = isLastEncounterInStage ? "🏆" : "🌟";
+        el.overlayTitle.textContent = isLastEncounterInStage
+          ? `STAGE ${cat.id} クリア！`
+          : `${state.encounterIndex + 1}もんめ クリア！`;
+        el.overlayTitle.className = "text-lg sm:text-2xl font-bold text-yellow-300 mb-2";
+
+        if (!isLastEncounterInStage) {
+          el.overlayDesc.textContent = `じょうずに やりすごせたね！ この調子で つぎの 相手も クリアしよう！`;
+          el.btnOverlayNext.textContent = "つぎの もんだいへ ▶";
+          el.btnOverlayNext.onclick = () => {
+            state.encounterIndex += 1;
+            state.phase = 1;
+            setupPhase();
+          };
+        } else if (!isLastStage) {
+          const nextCat = STAGE_CATEGORIES[state.stageIndex + 1];
+          el.overlayDesc.textContent = `「${cat.shortTitle}」の 5もんを すべて 突破したよ！ つぎは ${nextCat.title} だ！`;
+          el.btnOverlayNext.textContent = `STAGE ${nextCat.id} へ すすむ ▶`;
+          el.btnOverlayNext.onclick = () => {
+            state.stageIndex += 1;
+            state.encounterIndex = 0;
+            state.stageEncounters = generateStageEncounters(state.stageIndex);
+            state.phase = 1;
+            // ステージ突破ボーナスでHPを少し回復
+            state.hp = Math.min(state.maxHp, state.hp + 5);
+            updateHpUI();
+            setupPhase();
+          };
+        } else {
+          el.overlayDesc.textContent = `おめでとう！ すべての 試練を 乗りこえたね！`;
+          el.btnOverlayNext.textContent = "けっかを みる ★";
+          el.btnOverlayNext.onclick = () => {
+            showClearScreen(cat);
+          };
+        }
+        el.boxOverlay.classList.remove("hidden");
+      }
+    }
+
+    function showClearScreen(lastClearedCat) {
+      renderPixelSprite("clear-monster-preview", "friendly");
+      if (state.playMode === "single") {
+        el.clearBanner.textContent = `★ STAGE ${lastClearedCat.id} CLEAR! ★`;
+        el.clearMessage.innerHTML = `おめでとう！ <strong>${lastClearedCat.title}</strong> を クリアしたよ！<br><span class="text-cyan-300 text-sm sm:text-base">別のステージや、全ステージ連続クリアにも チャレンジしてみよう！</span>`;
+      } else {
+        el.clearBanner.textContent = "★ ALL STAGE CLEAR! ★";
+        el.clearMessage.innerHTML = `おめでとう！ 全4ステージを 完全クリアしたよ！<br><span class="text-cyan-300 text-sm sm:text-base">どんな 言葉も「ぐにゃぐにゃ」に 受け止めて、じょうずに 返せる マスターだね！</span>`;
+      }
+      el.resultHp.textContent = `${state.hp} / ${state.maxHp}`;
+      el.resultMiss.textContent = `${state.totalMiss} かい`;
+      showScreen("clear");
+    }
+  </script>
+</body>
+</html>
